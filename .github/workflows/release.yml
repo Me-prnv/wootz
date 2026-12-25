@@ -1,0 +1,27 @@
+# Puts Wootz.apk into a GitHub release, because GitHub counts real downloads of release files.
+# Copied to .github/workflows in the public repository by publish-app.ps1.
+name: Release the app
+on:
+  push:
+    branches: [main]
+    paths: ['Wootz.apk', '.github/workflows/release.yml']
+permissions:
+  contents: write
+concurrency: release
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Make the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          tag="app-$(date -u +%Y%m%d-%H%M%S)"
+          # A draft first, so the download link never points at a release without its file.
+          id=$(gh api "repos/$REPO/releases" -f tag_name="$tag" -f target_commitish="$GITHUB_SHA" -f name="Wootz for Android" -F draft=true --jq .id)
+          curl -fsS --retry 3 -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Content-Type: application/vnd.android.package-archive" \
+            --data-binary @Wootz.apk "https://uploads.github.com/repos/$REPO/releases/$id/assets?name=Wootz.apk" > /dev/null
+          gh api -X PATCH "repos/$REPO/releases/$id" -F draft=false -f make_latest=true --jq .html_url
